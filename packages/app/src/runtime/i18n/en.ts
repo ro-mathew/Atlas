@@ -48,6 +48,7 @@ export const dict = {
   "settings.voice.continue":
     "Ending a call stops audio. Work already running in the session continues; use the session Stop control to interrupt it.",
   "voice.failure.configuration": "Check the selected speech model, runtime, and provider in Voice settings.",
+  "voice.failure.audio": "Voice audio could not start. Check your input and output devices, then rejoin.",
   "voice.failure.runtime": "The local speech runtime failed. Check the configured Python environment and audio model.",
   "voice.failure.speechAsset": "Install the speech asset for the selected language in macOS settings, then rejoin.",
   "voice.failure.recognition": "Speech recognition failed. Check the language and microphone, then rejoin.",

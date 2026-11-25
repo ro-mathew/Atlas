@@ -11,6 +11,10 @@ response trails off and is discarded. The next interrupted request has no waitin
 silence control still cancel output immediately; coding work continues. Interruption timing is independent of
 Voice Activity Delay, which continues to govern admission of the combined transcript.
 
+Microphone permission denial is reported separately from native audio startup failure. The Voice Processing
+graph uses the same client sample rate for capture and playback, with its mixer and effects connected before
+startup. This avoids both mismatched voice-processing formats and a disconnected live player.
+
 Local playback uses a pitch-preserving time effect and cancellable envelopes on its playback queue. Hosted
 playback uses a dedicated audio worklet with overlapping, waveform-aligned PCM grains; completion is acknowledged
 after actual output drains. Neither implementation requests new model-generated audio to recover from noise.
@@ -63,7 +67,7 @@ answer and prelude synthesis while normal text generation, transcription and sub
 audio speaks subsequent text without replaying the silent backlog. This choice lasts through a call's rejoin and
 resets for a new call. Active controls use speaker–microphone–End order with 12px gaps and a 28px End button.
 
-**Context → Client activity** records `voice.connection`, `voice.answer` and `voice.filler` entries with model,
+**Context → Raw messages** interleaves conversation messages and client activity by start time. Client activity records `voice.connection`, `voice.answer` and `voice.filler` entries with model,
 configuration and playback details. Filler entries never contain filler words. The newest 200 client operations
 remain available across the current window after End and clear when the window closes. They are separate from
 conversation context, token totals, costs and Session exports. Credentials and raw audio are omitted.
@@ -99,10 +103,23 @@ TMPDIR="$PWD/build/voice/tmp" xcrun swiftc -parse-as-library -swift-version 5 \
 build/voice/check-recognition build/voice/verification/answer.wav
 TMPDIR="$PWD/build/voice/tmp" xcrun swiftc -parse-as-library -swift-version 5 \
   -target arm64-apple-macos26.0 -module-cache-path build/voice/module-cache \
-  voice/PlaybackEnvelope.swift voice/check-interruption.swift -o build/voice/check-interruption
+  voice/PlaybackEnvelope.swift voice/PlaybackAccounting.swift voice/AudioHelpers.swift \
+  voice/FullDuplexAudioIO.swift voice/check-interruption.swift -o build/voice/check-interruption
 build/voice/check-interruption
 ```
 
-The runtime check verifies non-silent finite answer and filler PCM and an audio-only output protocol. The recognition check feeds two successive utterances through the production streaming recognizer. The interruption check verifies the production envelope and native pitch preservation using offline tones, and writes false-alarm and genuine-interruption WAVs under `build/voice/verification`. The browser worklet check uses a muted output route and controlled tones, with no microphone or provider. Unit tests cover submission ownership/failure recovery, routing, deduplication, stale results, barge-in, code suppression and actual-playback completion. Desktop tests exercise raw IPC validation and packaging; the Voice settings story exercises normal settings controls.
+The runtime check verifies non-silent finite answer and filler PCM and an audio-only output protocol. The recognition check feeds two successive utterances through the production streaming recognizer. The interruption check exercises the production playback connections, checks reset and disconnection handling, and verifies the production envelope and native pitch preservation using offline tones, and writes false-alarm and genuine-interruption WAVs under `build/voice/verification`. The browser worklet check uses a muted output route and controlled tones, with no microphone or provider. Unit tests cover submission ownership/failure recovery, routing, deduplication, stale results, barge-in, code suppression and actual-playback completion. Desktop tests exercise raw IPC validation and packaging; the Voice settings story exercises normal settings controls.
 
 Real microphone echo cancellation/barge-in, hosted provider audio, release signing, and Windows/Linux hosted audio still need device/provider checks before a release-quality parity claim. No claim of identical ChatGPT/Codex latency or prosody follows from automated tests. Standalone dictation remains P2.
+
+
+The opt-in live route check briefly activates the microphone and discards every sample. It uses silent playback,
+performs no recognition, makes no provider requests, and saves no audio. Run it only when microphone use is intended:
+
+```sh
+TMPDIR="$PWD/build/voice/tmp" xcrun swiftc -parse-as-library -swift-version 5 \
+  -target arm64-apple-macos26.0 -module-cache-path build/voice/module-cache \
+  voice/PlaybackEnvelope.swift voice/PlaybackAccounting.swift voice/AudioHelpers.swift \
+  voice/FullDuplexAudioIO.swift voice/check-duplex.swift -o build/voice/check-duplex
+build/voice/check-duplex
+```

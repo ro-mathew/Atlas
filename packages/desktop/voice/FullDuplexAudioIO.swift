@@ -216,14 +216,14 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
                     enableAdvancedDucking: false, duckingLevel: .min)
         }
 
-        // Capture can be configured immediately after Voice Processing is
-        // enabled. Playback is attached only after `engine.start()` below:
-        // on macOS the output-side Voice Processing format settles
-        // asynchronously and a pre-start player connection can retain the
-        // stale hardware rate, causing AUVP initialization to fail.
+        // Voice Processing requires matching client sample rates even when the physical input and
+        // output devices run at different rates. Use the capture client's rate for the complete graph.
         let hardwareFormat = inputNode.outputFormat(forBus: 0)
         guard hardwareFormat.sampleRate > 0,
               hardwareFormat.channelCount > 0,
+              let clientFormat = AVAudioFormat(
+                  standardFormatWithSampleRate: hardwareFormat.sampleRate,
+                  channels: engine.outputNode.inputFormat(forBus: 0).channelCount),
               let monoFormat = AVAudioFormat(
                   commonFormat: .pcmFormatFloat32,
                   sampleRate: hardwareFormat.sampleRate,
@@ -279,42 +279,13 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
         }
 
         var playerAttached = false
-        var meterAttached = false
-        let attachPlayer = {
-            engine.attach(playerNode)
-            engine.attach(timePitch)
-            engine.connect(playerNode, to: timePitch, format: nil)
-            engine.connect(timePitch, to: engine.mainMixerNode, format: nil)
-        }
         do {
-            // The two paths need opposite orderings, and using the Voice
-            // Processing ordering for both is what made `--no-aec` capture
-            // nothing at all.
-            //
-            // With Voice Processing, the capture graph must start before any
-            // playback source is added: `setVoiceProcessingEnabled` returns
-            // before the macOS output client has finished moving from the
-            // hardware rate to its negotiated rate, and starting here is the
-            // synchronization boundary that makes the live format safe.
-            //
-            // Without it, the engine is an ordinary input/output graph, and
-            // attaching a player after `start()` leaves the input tap silent
-            // forever — measured as zero tap callbacks, on matched and
-            // mismatched devices alike, while the same graph attached before
-            // `start()` delivers ~10 callbacks per second. The session then
-            // hangs, because frame-driven limits like `--max-seconds` never
-            // advance without captured frames.
-            if !configuration.enableAEC {
-                attachPlayer()
-                playerAttached = true
-            }
-
+            try AudioIO.connectPlayback(engine: engine, player: playerNode, pitch: timePitch, format: clientFormat)
+            playerAttached = true
             try engine.start()
-
-            if !playerAttached {
-                attachPlayer()
-                playerAttached = true
-            }
+            // Validate the compiled live route before publishing readiness.
+            playerNode.play()
+            playerNode.pause()
             if configuration.enableAEC {
                 guard inputNode.isVoiceProcessingEnabled,
                       engine.outputNode.isVoiceProcessingEnabled,
@@ -343,7 +314,6 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
                     self.outputSamples += Int(buffer.frameLength)
                 }
             }
-            meterAttached = true
 
             lock.lock()
             self.engine = engine
@@ -373,7 +343,6 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
                 "Full-duplex audio started: input \(self.configuration.inputSampleRate) Hz, output \(self.configuration.outputSampleRate) Hz, AEC \(self.configuration.enableAEC ? "on" : "off")")
         } catch {
             inputNode.removeTap(onBus: 0)
-            if meterAttached { engine.mainMixerNode.removeTap(onBus: 0) }
             if playerAttached {
                 engine.disconnectNodeOutput(playerNode)
                 engine.detach(playerNode)
@@ -428,7 +397,7 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
             let shouldPlay = audioState == .running && !stopping && playbackStarted && scheduledBuffers > completedBuffers
             lock.unlock()
             guard let node else { return }
-            if shouldPlay { node.play() }
+            if shouldPlay { playUnlessPaused(node) }
             envelope(node, volume: 1, rate: 1, duration: 0.4)
         }
     }
@@ -457,8 +426,17 @@ public final class FullDuplexAudioIO: @unchecked Sendable {
     }
 
     private func playUnlessPaused(_ node: AVAudioPlayerNode) {
-        lock.lock(); let allowed = !playbackPaused && audioState == .running && !stopping; lock.unlock()
-        if allowed && !node.isPlaying { node.play() }
+        lock.lock()
+        let allowed = !playbackPaused && audioState == .running && !stopping
+        let engine = self.engine
+        let pitch = timePitch
+        lock.unlock()
+        guard allowed, !node.isPlaying else { return }
+        guard let engine, let pitch, AudioIO.playbackConnected(engine: engine, player: node, pitch: pitch) else {
+            setState(.failed("the playback player is disconnected from the output route"))
+            return
+        }
+        node.play()
     }
 
     /// Discard queued speech without stopping microphone capture or AEC.

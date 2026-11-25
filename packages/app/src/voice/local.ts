@@ -15,7 +15,7 @@ const Message = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("failed"),
-    reason: Schema.Literals(["runtime", "speechAsset", "microphone", "recognition"]),
+    reason: Schema.Literals(["runtime", "speechAsset", "microphone", "recognition", "audio"]),
   }),
 ])
 

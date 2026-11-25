@@ -1,20 +1,16 @@
 import { createMemo, createSignal, on, onCleanup, For, Show } from "solid-js"
 import type { JSX } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { checksum } from "@opencode/util/encode"
 import { Icon } from "@opencode/ui/icon"
 import { Button } from "@opencode/ui/button"
 import { Loader } from "@opencode/ui/loader"
-import { Accordion } from "@opencode/ui/accordion"
-import { StickyAccordionHeader } from "@opencode/ui/sticky-accordion-header"
 import { showToast } from "@opencode/ui/toast"
 import { useI18n } from "@opencode/ui/context/i18n"
-import { File } from "@opencode/session-ui/file"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { lastAssistantWithUsage } from "@opencode/client/solid"
 import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { builtinContext } from "@opencode/plugin/gui/builtin"
-import { ClientActivity } from "./activity"
+import { RawMessages } from "./raw-messages"
 import { catalogModel, syncCatalog } from "./catalog"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
@@ -39,54 +35,12 @@ function Stat(props: { label: string; value: JSX.Element }) {
   )
 }
 
-function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () => void }) {
-  const file = createMemo(() => {
-    const contents = JSON.stringify(props.message, null, 2)
-
-    return {
-      name: `${props.message.type}-${props.message.id}.json`,
-      contents,
-      cacheKey: checksum(contents),
-    }
-  })
-
-  return <File mode="text" file={file()} overflow="wrap" class="select-text" onRendered={props.onRendered} />
-}
-
-function RawMessage(props: {
-  message: SessionMessageInfo
-  onRendered: () => void
-  time: (value: number | undefined) => string
-}) {
-  return (
-    <Accordion.Item value={props.message.id}>
-      <StickyAccordionHeader>
-        <Accordion.Trigger>
-          <div class="flex items-center justify-between gap-2 w-full">
-            <div class="min-w-0 truncate">
-              {props.message.type} <span class="text-text-base">• {props.message.id}</span>
-            </div>
-            <div class="flex items-center gap-3">
-              <div class="shrink-0 text-12-regular text-text-weak">{props.time(props.message.time.created)}</div>
-              <Icon name="chevron-grabber-vertical" class="shrink-0 text-text-weak" />
-            </div>
-          </div>
-        </Accordion.Trigger>
-      </StickyAccordionHeader>
-      <Accordion.Content class="bg-background-base">
-        <div class="p-3">
-          <RawMessageContent message={props.message} onRendered={props.onRendered} />
-        </div>
-      </Accordion.Content>
-    </Accordion.Item>
-  )
-}
-
 const emptyMessages: SessionMessageInfo[] = []
 
 export default function SessionContextTab(props: { session: MountedSession }) {
   const ctx = usePlugin()
   const diagnostics = builtinContext(ctx).diagnostics
+  const activity = createMemo(() => diagnostics.list(props.session))
   const layout = ctx.layout
   const system = ctx.system
   const i18n = useI18n()
@@ -365,8 +319,10 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     { equals: (previous, next) => previous.session.key === next.session.key && previous.active === next.active },
   )
 
-  // New messages grow the content, so a restore clamped by shorter content can now reach its offset.
-  createKeyed(createMemo(on(messages, (list) => list, { defer: true })), () => dispatchScroll(contentChanged))
+  // New log rows grow the content, so a restore clamped by shorter content can now reach its offset.
+  createKeyed(createMemo(on([messages, activity], (lists) => lists, { defer: true })), () =>
+    dispatchScroll(contentChanged),
+  )
 
   // Writes the offset the save frame has not stored yet.
   onCleanup(() => dispatchScroll({ type: "disposed" }))
@@ -413,19 +369,13 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               <span>{ctx.t("export.session")}</span>
             </Button>
           </div>
-          <Accordion multiple>
-            <For each={messages()}>
-              {(message) => (
-                <RawMessage
-                  message={message}
-                  onRendered={() => dispatchScroll(contentChanged)}
-                  time={formatter().time}
-                />
-              )}
-            </For>
-          </Accordion>
+          <RawMessages
+            messages={messages()}
+            activity={activity()}
+            onRendered={() => dispatchScroll(contentChanged)}
+            time={formatter().time}
+          />
         </div>
-        <ClientActivity entries={diagnostics.list(props.session)} time={formatter().time} />
       </div>
     </div>
   )

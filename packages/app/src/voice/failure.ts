@@ -6,6 +6,7 @@ export class VoiceFailure extends Error {
       | VoiceJoinFailure
       | "dropped"
       | "configuration"
+      | "audio"
       | "runtime"
       | "speechAsset"
       | "recognition"

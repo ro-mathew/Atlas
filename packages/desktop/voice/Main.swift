@@ -68,7 +68,10 @@ final class NativeVoice {
                 timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
                 emit(["type": "ready"])
             } catch VoiceError.speechAsset { fail("speechAsset") }
-            catch { fail("microphone") }
+            catch {
+                FileHandle.standardError.write(Data(("[voice startup] " + error.localizedDescription + "\n").utf8))
+                fail("audio")
+            }
             return
         }
         guard case .running(let audio, _) = state,
@@ -85,6 +88,11 @@ final class NativeVoice {
 
     private func tick() {
         guard case .running(let audio, _) = state else { return }
+        if case .failed(let message) = audio.state {
+            FileHandle.standardError.write(Data(("[voice playback] " + message + "\n").utf8))
+            fail("audio")
+            return
+        }
         let stats = audio.statistics()
         emit(["type": "levels", "mic": muted ? 0 : stats.microphoneLevel, "speaker": stats.playbackLevel])
         if case .draining(let id) = output, stats.queuedSeconds <= 0, stats.scheduledBuffers == stats.completedBuffers {
