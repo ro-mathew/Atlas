@@ -128,6 +128,7 @@ export type AppIconName =
   | "outline-worktree"
   | "outline-xmark"
   | "pencil-line"
+  | "person-speaking"
   | "photo"
   | "pin"
   | "plus"
