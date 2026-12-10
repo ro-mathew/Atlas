@@ -3,7 +3,7 @@ import type { useLanguage } from "@/runtime/i18n/language"
 import type { SettingsRootTab } from "./surface"
 
 export const pageIcons = {
-  voice: "volume-high",
+  voice: "person-speaking",
   general: "sliders",
   appearance: "appearance",
   notifications: "notifications",

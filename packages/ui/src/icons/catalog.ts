@@ -532,6 +532,10 @@ const icons = {
     viewBox: "0 0 16 16",
     body: `<path d="M2 7V9M4.5 5V11M7 2.5V13.5M9.5 4.5V11.5M12 6V10M14.5 7.25V8.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`,
   },
+  "person-speaking": {
+    viewBox: "0 0 20 20",
+    body: `<circle cx="6.5" cy="5.5" r="2.5" stroke="currentColor"/><path d="M2.5 17v-2a4 4 0 0 1 8 0v2M12.5 7c1.667 1.4 1.667 3.6 0 5M15 4.5c3.333 2.8 3.333 7.2 0 10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
   "outline-wave-audio": {
     viewBox: "0 0 16 16",
     body: `<path d="M14.5 8.01193V8" stroke-linecap="square" stroke="currentColor"/><path d="M1.5 8.00607V7.99414" stroke-linecap="square" stroke="currentColor"/><path d="M3.66699 10.5141V5.48438" stroke-linecap="square" stroke="currentColor"/><path d="M10.167 10.5141V5.48438" stroke-linecap="square" stroke="currentColor"/><path d="M8 11.6004V4.39844" stroke-linecap="square" stroke="currentColor"/><path d="M12.333 9.20144V6.80078" stroke-linecap="square" stroke="currentColor"/><path d="M5.83301 13.5323V2.4668" stroke-linecap="square" stroke="currentColor"/>`,
